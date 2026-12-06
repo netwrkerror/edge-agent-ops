@@ -18,17 +18,12 @@ from __future__ import annotations
 import time
 from typing import Any, Dict, List
 
-import guardrails
-from fleet import (
-    ERROR_RATE_THRESHOLD,
-    LATENCY_THRESHOLD_MS,
-    TEMP_THRESHOLD_C,
-)
+from edgeops import guardrails
 
 # Optional metrics. Imported guarded so the core stays runnable and
 # dependency-free even if metrics.py / prometheus_client are unavailable.
 try:
-    import metrics as _metrics
+    from edgeops import metrics as _metrics
 except Exception:  # pragma: no cover - defensive
     _metrics = None
 
@@ -41,48 +36,6 @@ def _emit_result(result: str) -> None:
 def _emit_approval_hold() -> None:
     if _metrics is not None:
         _metrics.record_approval_hold()
-
-
-# --------------------------------------------------------------------------- #
-# Brain
-# --------------------------------------------------------------------------- #
-
-
-class MockBrain:
-    """A rules-based stand-in for the future LLM. Reads telemetry from the view
-    and proposes the named action that matches the breached metric."""
-
-    def decide(self, view: Dict[str, Any]) -> Dict[str, Any]:
-        t = view["telemetry"]
-
-        if t["cpu_temp_c"] > TEMP_THRESHOLD_C:
-            return {
-                "action": "set_power_mode",
-                "value": "eco",
-                "diagnosis": "thermal",
-                "reason": f"cpu_temp_c {t['cpu_temp_c']} over {TEMP_THRESHOLD_C}",
-            }
-        if t["inference_latency_ms"] > LATENCY_THRESHOLD_MS:
-            return {
-                "action": "scale_workers",
-                "value": 4,
-                "diagnosis": "latency",
-                "reason": f"inference_latency_ms {t['inference_latency_ms']} over {LATENCY_THRESHOLD_MS}",
-            }
-        if t["error_rate"] > ERROR_RATE_THRESHOLD:
-            return {
-                "action": "restart_worker",
-                "value": None,
-                "diagnosis": "error",
-                "reason": f"error_rate {t['error_rate']} over {ERROR_RATE_THRESHOLD}",
-            }
-
-        return {
-            "action": "noop",
-            "value": None,
-            "diagnosis": "healthy",
-            "reason": "no metric over threshold",
-        }
 
 
 # --------------------------------------------------------------------------- #
@@ -227,19 +180,10 @@ def sweep(fleet, brain, audit, interactive: bool = False) -> List[Dict[str, Any]
 # --------------------------------------------------------------------------- #
 
 
-def _build_brain(backend: str, model: str):
-    """Construct the requested brain. Ollama is imported lazily so the default
-    mock path stays dependency-free."""
-    if backend == "ollama":
-        from llm_brain import OllamaBrain
-
-        return OllamaBrain(model=model)
-    return MockBrain()
-
-
 def _demo(backend: str = "mock", model: str = "qwen3:14b") -> None:
-    from fleet import default_fleet
-    from guardrails import AuditLog
+    from edgeops.brains import build_brain
+    from edgeops.fleet import default_fleet
+    from edgeops.guardrails import AuditLog
 
     fleet = default_fleet()
     fleet.get("edge-01").inject_fault("thermal")
@@ -249,7 +193,7 @@ def _demo(backend: str = "mock", model: str = "qwen3:14b") -> None:
     print("unhealthy before:", fleet.unhealthy())
 
     audit = AuditLog()
-    brain = _build_brain(backend, model)
+    brain = build_brain(backend, model)
     for trace in sweep(fleet, brain, audit, interactive=False):
         print(
             f"{trace['device_id']}: diagnosed={trace['proposed']['diagnosis']} "

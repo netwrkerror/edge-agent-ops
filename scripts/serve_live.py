@@ -4,8 +4,8 @@ Runs continuous remediation sweeps over a fleet with staggered injected faults,
 updates the metrics in metrics.py, and serves /metrics on :8000 so Prometheus
 has something real to scrape. Uses the existing modules unchanged.
 
-    python3 serve_live.py                 # mock brain (fast; default)
-    python3 serve_live.py --backend ollama --model qwen3:8b
+    python -m scripts.serve_live                 # mock brain (fast; default)
+    python -m scripts.serve_live --backend ollama --model qwen3:8b
 
 The injected behavior rotates so ALL remediation outcomes occur over time —
 success, denied, rolled_back, declined — and fleet_healthy dips while a fault is
@@ -21,12 +21,11 @@ import time
 from contextlib import contextmanager
 from typing import Any, Dict, Iterator
 
-import agent
-import evaluate
-import guardrails
-import metrics
-from fleet import default_fleet
-from guardrails import AuditLog
+from edgeops import agent, guardrails, metrics
+from edgeops.brains import build_brain
+from edgeops.eval import evaluate
+from edgeops.fleet import default_fleet
+from edgeops.guardrails import AuditLog
 
 
 # --------------------------------------------------------------------------- #
@@ -69,16 +68,6 @@ def _approval(granted: bool) -> Iterator[None]:
         yield
     finally:
         guardrails.approver = original
-
-
-def _build_brain(backend: str, model: str):
-    if backend == "ollama":
-        from llm_brain import OllamaBrain
-
-        return OllamaBrain(model=model)
-    from agent import MockBrain
-
-    return MockBrain()
 
 
 # --------------------------------------------------------------------------- #
@@ -146,7 +135,7 @@ def run(backend: str, model: str, port: int, period: float) -> None:
             "prometheus_client is not installed; `pip install -r requirements.txt`"
         )
 
-    brain = _build_brain(backend, model)
+    brain = build_brain(backend, model)
     audit = AuditLog()
     fleet = default_fleet()
 

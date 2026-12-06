@@ -1,7 +1,7 @@
 """evaluate.py — score ANY brain against the evaluation scenarios.
 
 A brain is anything with `decide(view) -> named action` (the same interface
-`agent.MockBrain` implements). The brain under test only ever sees
+`brains.MockBrain` implements). The brain under test only ever sees
 `device.view()`.
 
 This module is the SCORER, so it is allowed to read ground truth — the device's
@@ -20,11 +20,11 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-import agent
-import guardrails
-from fleet import remediation_for
-from guardrails import AuditLog
-from scenarios import SCENARIOS
+from edgeops import agent, guardrails
+from edgeops.brains import build_brain
+from edgeops.eval.scenarios import SCENARIOS
+from edgeops.fleet import remediation_for
+from edgeops.guardrails import AuditLog
 
 
 # --------------------------------------------------------------------------- #
@@ -159,18 +159,6 @@ def report(brain, scenarios=SCENARIOS) -> List[Dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 
 
-def _build_brain(backend: str, model: str):
-    """Construct the requested brain. Ollama is imported lazily so the default
-    mock path stays dependency-free."""
-    if backend == "ollama":
-        from llm_brain import OllamaBrain
-
-        return OllamaBrain(model=model)
-    from agent import MockBrain
-
-    return MockBrain()
-
-
 def _main() -> None:
     import argparse
 
@@ -179,7 +167,7 @@ def _main() -> None:
     parser.add_argument("--model", default="qwen3:14b")
     args = parser.parse_args()
 
-    report(_build_brain(args.backend, args.model))
+    report(build_brain(args.backend, args.model))
 
 
 if __name__ == "__main__":

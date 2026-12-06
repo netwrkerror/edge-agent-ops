@@ -1,7 +1,7 @@
 """Tests for the policy/safety layer (guardrails.py)."""
 
-from fleet import BATCH_SIZE_RANGE, WORKER_COUNT_RANGE
-from guardrails import (
+from edgeops.fleet import BATCH_SIZE_RANGE, WORKER_COUNT_RANGE
+from edgeops.guardrails import (
     ALLOW,
     DENY,
     NEEDS_APPROVAL,

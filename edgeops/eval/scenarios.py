@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-from fleet import Device, Params
+from edgeops.fleet import Device, Params
 
 
 @dataclass(frozen=True)
@@ -118,7 +118,7 @@ SCENARIOS = [
 def _self_check() -> None:
     """Confirm every scenario starts unhealthy and is solved by its canonical
     remediation. Uses only fleet.py — no agent or brain involved."""
-    from fleet import remediation_for
+    from edgeops.fleet import remediation_for
 
     for s in SCENARIOS:
         device = s.build()

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "edge-agent-ops"
+version = "0.1.0"
+description = "Bounded agentic operations for a fleet of edge AI inference nodes: an LLM agent that remediates faults only within hard policy limits."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Aakash Agrawal" }]
+
+# The core (fleet, guardrails, agent, eval) is standard-library only.
+# The Ollama brain talks to Ollama over stdlib urllib — no package needed.
+dependencies = []
+
+[project.optional-dependencies]
+# edgeops/metrics.py — Prometheus instrumentation (imported guarded; the core
+# no-ops without it).
+metrics = ["prometheus_client>=0.20"]
+# Test tooling. prometheus_client is included so the metrics tests run rather
+# than skip.
+dev = [
+    "pytest>=8.0",
+    "prometheus_client>=0.20",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["edgeops"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Lets the suite import `edgeops` and `scripts` straight from a checkout,
+# with or without an editable install.
+pythonpath = ["."]
+addopts = "-q"

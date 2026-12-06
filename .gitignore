@@ -1,7 +1,18 @@
+# Local working notes (not published)
 NOTES.md
 PROMPTS.md
+
+# Recorded runs are build artifacts; the dashboard inlines one for the web
 run*.json
 
-# Python environment and bytecode
+# Python environment, bytecode, build output
 .venv/
 __pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# OS
+.DS_Store

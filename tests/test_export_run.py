@@ -1,8 +1,8 @@
-"""Tests for the run exporter (export_run.py). Mock backend only — no live model."""
+"""Tests for the run exporter (scripts/export_run.py). Mock backend only — no live model."""
 
 import json
 
-from export_run import export_run
+from scripts.export_run import export_run
 
 
 def _all_event_results(timeline):

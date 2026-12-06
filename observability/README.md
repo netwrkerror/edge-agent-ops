@@ -6,27 +6,30 @@ Everything is provisioned as code — no click-configuring.
 
 ## Layout
 
-- `serve_live.py` — runs on the **host**, exposes `/metrics` on `:8000`. It loops
+- `scripts/serve_live.py` — runs on the **host**, exposes `/metrics` on `:8000`. It loops
   remediation sweeps with rotating outcomes so all series have data.
-- `prometheus.yml` — scrapes `host.docker.internal:8000` every 5s (job `edgeops`).
-- `docker-compose.yml` — Prometheus (`:9090`) + Grafana (`:3000`), Grafana
+- `observability/prometheus.yml` — scrapes `host.docker.internal:8000` every 5s (job `edgeops`).
+- `docker-compose.yml` (repo root) — Prometheus (`:9090`) + Grafana (`:3000`), Grafana
   auto-provisioned with the datasource and dashboard.
-- `grafana/dashboards/edgeops.json` — the dashboard, loaded at startup.
+- `observability/grafana/dashboards/edgeops.json` — the dashboard, loaded at startup.
+- `observability/grafana/provisioning/` — the datasource and dashboard provider.
 
 ## Run it
+
+All commands run from the repo root.
 
 **Terminal 1 — the metrics source (on the host):**
 
 ```
-# uses the project venv where prometheus_client is installed
-./.venv/bin/python serve_live.py
+# needs prometheus_client: `make install` (or pip install -e ".[metrics]")
+make serve          # = .venv/bin/python -m scripts.serve_live
 # -> serving /metrics on :8000 (backend=mock, model=mock)
 ```
 
 **Terminal 2 — the observability stack:**
 
 ```
-docker compose up
+make obs-up         # = docker compose up
 ```
 
 **Then open Grafana:** http://localhost:3000
@@ -49,14 +52,14 @@ Stop with `ctrl-c` in each terminal; `docker compose down` removes the container
   held for a human.
 - **decision latency (p50 / p95)** — `histogram_quantile` over
   `edgeops_decision_latency_seconds_bucket`; tiny for the mock brain, seconds for a
-  local LLM (`serve_live.py --backend ollama --model qwen3:8b`).
+  local LLM (`python -m scripts.serve_live --backend ollama --model qwen3:8b`).
 - **eval scores** — `edgeops_eval_score` by dimension; static with the mock brain.
 
 ## Notes
 
 - **Host networking:** on Docker Desktop (Mac/Windows) containers reach the host's
-  `:8000` via `host.docker.internal` (used in `prometheus.yml`) — not `localhost`,
+  `:8000` via `host.docker.internal` (used in `observability/prometheus.yml`) — not `localhost`,
   which would resolve to the container itself. The compose file adds a
   `host-gateway` alias so this also works on Linux.
-- If a panel says "No data", confirm `serve_live.py` is running and the Prometheus
+- If a panel says "No data", confirm `scripts/serve_live.py` is running and the Prometheus
   target is `UP`; give it ~15s for the first scrapes and rate windows to fill.

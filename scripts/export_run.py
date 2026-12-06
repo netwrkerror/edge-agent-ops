@@ -24,16 +24,16 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Iterator
 
-import agent
-import evaluate
-import guardrails
-from fleet import (
+from edgeops import agent, guardrails
+from edgeops.brains import build_brain
+from edgeops.eval import evaluate
+from edgeops.fleet import (
     ERROR_RATE_THRESHOLD,
     LATENCY_THRESHOLD_MS,
     TEMP_THRESHOLD_C,
     default_fleet,
 )
-from guardrails import AuditLog
+from edgeops.guardrails import AuditLog
 
 SCHEMA_VERSION = "1.0"
 
@@ -56,18 +56,6 @@ class _Stub:
 
     def decide(self, view: Dict[str, Any]) -> Dict[str, Any]:
         return dict(self._proposal)
-
-
-def _build_brain(backend: str, model: str):
-    """Construct the chosen brain. Ollama is imported lazily so the mock default
-    stays dependency-free and CI-safe."""
-    if backend == "ollama":
-        from llm_brain import OllamaBrain
-
-        return OllamaBrain(model=model)
-    from agent import MockBrain
-
-    return MockBrain()
 
 
 # --------------------------------------------------------------------------- #
@@ -248,7 +236,7 @@ def export_run(
 ) -> Dict[str, Any]:
     """Build the full run document, write it to `out`, and return it."""
     model_label = model if backend == "ollama" else "mock"
-    brain = _build_brain(backend, model)
+    brain = build_brain(backend, model)
     audit = AuditLog()
 
     timeline = build_timeline(brain, audit)

@@ -1,6 +1,6 @@
-"""llm_brain.py — a brain backed by a local LLM via Ollama.
+"""ollama.py — a brain backed by a local LLM via Ollama.
 
-Implements the same interface as `agent.MockBrain`:
+Implements the same interface as `brains.MockBrain`:
     decide(view: dict) -> {"action", "value", "diagnosis", "reason"}
 
 It talks to a local Ollama server over HTTP using only the standard library.
@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, Optional
 
-from fleet import (
+from edgeops.fleet import (
     BATCH_SIZE_RANGE,
     ERROR_RATE_THRESHOLD,
     LATENCY_THRESHOLD_MS,
@@ -195,7 +195,7 @@ class OllamaBrain:
 
 
 def _smoke_test() -> None:
-    from fleet import Device
+    from edgeops.fleet import Device
 
     device = Device(id="edge-smoke", site="plant-eval")
     device.inject_fault("thermal")
