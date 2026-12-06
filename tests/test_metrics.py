@@ -6,7 +6,7 @@ default registry; the no-op path is exercised by nulling the metric handles.
 
 import pytest
 
-import metrics
+from edgeops import metrics
 
 prometheus_client = pytest.importorskip("prometheus_client")
 from prometheus_client import REGISTRY
@@ -75,13 +75,14 @@ def test_noop_fallback_when_lib_absent(monkeypatch):
 
 def test_agent_wiring_increments_remediation_counter():
     # Prove the agent call site actually feeds the metric, end to end.
-    from fleet import Device
-    from guardrails import AuditLog
-    import agent
+    from edgeops.fleet import Device
+    from edgeops.guardrails import AuditLog
+    from edgeops import agent
+    from edgeops.brains import MockBrain
 
     before = _sample("edgeops_remediations_total", {"result": "success"}) or 0.0
     device = Device(id="edge-metric", site="plant-test")
     device.inject_fault("thermal")
-    agent.remediate(device, agent.MockBrain(), AuditLog())
+    agent.remediate(device, MockBrain(), AuditLog())
     after = _sample("edgeops_remediations_total", {"result": "success"})
     assert after == before + 1

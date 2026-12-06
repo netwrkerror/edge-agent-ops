@@ -7,7 +7,7 @@ proving the brain degrades safely and deterministically.
 
 import pytest
 
-from llm_brain import parse_decision
+from edgeops.brains.ollama import parse_decision
 
 
 def test_clean_json_object_parses_to_named_action():
@@ -97,8 +97,8 @@ def test_parse_decision_never_raises():
 
 def test_request_payload_disables_thinking_and_pins_determinism():
     # Built offline; no server is contacted.
-    from fleet import Device
-    from llm_brain import OllamaBrain
+    from edgeops.fleet import Device
+    from edgeops.brains.ollama import OllamaBrain
 
     payload = OllamaBrain(model="qwen3:8b")._build_payload(Device(id="d", site="s").view())
     assert payload["think"] is False          # thinking tokens off

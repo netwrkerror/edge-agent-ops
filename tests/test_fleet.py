@@ -2,7 +2,7 @@
 
 import pytest
 
-from fleet import (
+from edgeops.fleet import (
     ERROR_RATE_THRESHOLD,
     LATENCY_THRESHOLD_MS,
     TEMP_THRESHOLD_C,

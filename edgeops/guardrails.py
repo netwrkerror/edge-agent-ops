@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-from fleet import BATCH_SIZE_RANGE, POWER_MODES, WORKER_COUNT_RANGE
+from edgeops.fleet import BATCH_SIZE_RANGE, POWER_MODES, WORKER_COUNT_RANGE
 
 
 # --------------------------------------------------------------------------- #

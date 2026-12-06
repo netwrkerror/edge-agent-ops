@@ -1,8 +1,8 @@
 """Tests for the evaluation harness (evaluate.py)."""
 
-from agent import MockBrain
-from evaluate import run_eval, summarize
-from scenarios import SCENARIOS
+from edgeops.brains import MockBrain
+from edgeops.eval.evaluate import run_eval, summarize
+from edgeops.eval.scenarios import SCENARIOS
 
 
 class StubBrain:

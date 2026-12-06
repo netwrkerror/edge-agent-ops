@@ -2,10 +2,11 @@
 
 import pytest
 
-import guardrails
-from agent import MockBrain, remediate, sweep
-from fleet import Device, Fleet
-from guardrails import AuditLog
+from edgeops import guardrails
+from edgeops.agent import remediate, sweep
+from edgeops.brains import MockBrain
+from edgeops.fleet import Device, Fleet
+from edgeops.guardrails import AuditLog
 
 
 def make_device(fault=None) -> Device:
