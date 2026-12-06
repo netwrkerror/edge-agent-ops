@@ -10,7 +10,8 @@ readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Aakash Agrawal" }]
 
-# The core (fleet, guardrails, agent, eval) is standard-library only.
+# The core (fleet, guardrails, agent, eval) is standard-library only; the
+# extras below are each used by exactly one optional module.
 # The Ollama brain talks to Ollama over stdlib urllib — no package needed.
 dependencies = []
 
@@ -18,11 +19,19 @@ dependencies = []
 # edgeops/metrics.py — Prometheus instrumentation (imported guarded; the core
 # no-ops without it).
 metrics = ["prometheus_client>=0.20"]
-# Test tooling. prometheus_client is included so the metrics tests run rather
+# edgeops/graph_agent.py — the LangGraph implementation of the loop. The
+# SQLite checkpointer is what lets a paused remediation outlive its process.
+graph = [
+    "langgraph>=1.0",
+    "langgraph-checkpoint-sqlite>=3.0",
+]
+# Test tooling. The optional libraries are included so their tests run rather
 # than skip.
 dev = [
     "pytest>=8.0",
     "prometheus_client>=0.20",
+    "langgraph>=1.0",
+    "langgraph-checkpoint-sqlite>=3.0",
 ]
 
 [tool.hatch.build.targets.wheel]

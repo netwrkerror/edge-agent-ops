@@ -11,6 +11,7 @@ audit, verification, and rollback. (In active development.)
 - [x] Local model (Ollama)
 - [x] Dashboard (replay visualization)
 - [x] Observability (Prometheus + Grafana)
+- [x] LangGraph loop (interrupt for approval + checkpointing)
 
 ## Repository layout
 ```
@@ -18,6 +19,7 @@ edgeops/                 # the package — standard-library only
   fleet.py               #   simulated world: devices, telemetry, hidden faults
   guardrails.py          #   policy gate: ALLOW / NEEDS_APPROVAL / DENY, approval, audit log
   agent.py               #   closed loop: decide → gate → apply → verify → rollback
+  graph_agent.py         #   the same loop as a LangGraph graph (optional)
   metrics.py             #   optional Prometheus instrumentation
   brains/                #   swappable decide(view) implementations
     mock.py              #     rules-based baseline
@@ -50,6 +52,66 @@ back to the pre-action snapshot if it didn't. The brain is a rules-based mock fo
 the real local model drops into this same loop later. Every action passes through
 policy by construction, and every phase is recorded to the audit log. Outcomes are
 honest: success / rolled_back / denied / declined / no_diagnosis. See `edgeops/agent.py`.
+
+## LangGraph loop
+The same loop, rebuilt as a LangGraph state graph in `edgeops/graph_agent.py`. The world,
+the policy gate, the brains and the eval harness are reused unchanged; only the
+orchestration differs. The hand-rolled loop stays as the baseline, and a parity test
+holds the two to the same trace, audit trail and device state on every path.
+
+```mermaid
+graph TD;
+    begin([start]) --> observe
+    observe --> decide
+    decide -. noop .-> record
+    decide -.-> gate
+    gate -. DENY .-> record
+    gate -. NEEDS_APPROVAL .-> approval
+    gate -. ALLOW .-> apply
+    approval -. approved .-> apply
+    approval -. declined .-> record
+    apply --> verify
+    verify -. healthy .-> record
+    verify -. unhealthy .-> rollback
+    rollback --> record
+    record --> done([done])
+```
+
+- **State** is plain data — device id, the view shown to the brain, the pre-action
+  snapshot, the proposal, the verdict, the outcome — so it can be checkpointed. The live
+  device, the brain and the audit log are bound into the nodes, not stored in state.
+- **Interrupt.** A `NEEDS_APPROVAL` verdict pauses the graph inside the `approval` node.
+  Nothing is applied until the thread is resumed with a yes or a no. This replaces the
+  hand-rolled loop's inline approver, which auto-approves in batch mode.
+- **Checkpointing.** State is saved after every node, in memory by default or in SQLite.
+  A paused remediation survives its process exiting and can be answered by another one.
+- **One thread per remediation.** The thread id is how a paused run is found again.
+
+```
+make graph-run                      # sweeps a faulted fleet; the restart on edge-04 pauses
+make graph-pending                  # a new process lists what is waiting
+make graph-approve DEVICE=edge-04   # ...and resumes it (or: make graph-decline)
+make eval LOOP=graph                # score a brain through the graph loop
+```
+
+Checkpoints and the audit log are written under `.edgeops/`.
+
+What the framework bought, and what it cost, measured on this project:
+
+| | Hand-rolled (`agent.py`) | LangGraph (`graph_agent.py`) |
+|---|---|---|
+| Human approval | inline call; auto-approved in batch | real pause; resumable by any process |
+| State after a crash or exit | lost | checkpointed after every node |
+| Dependencies | none | LangGraph + SQLite checkpointer (about 40 packages) |
+| Loop overhead per remediation | ~0.02 ms | ~3 ms with the in-memory checkpointer |
+| Eval scores (mock brain) | 6/6, 6/6, 6/6 | identical |
+
+The overhead is noise next to a 1.5–12 s model decision. Two things needed care. Resuming
+re-runs the interrupted node from its top, so the `approval` node does nothing with a side
+effect before it pauses; the approval-hold metric is counted in `gate` for that reason.
+And the simulated fleet lives in memory, so the demo restores the device from the
+checkpointed snapshot before resuming — a stand-in for a real device that would simply
+still be there.
 
 ## Evaluation
 The harness scores any brain against a battery of known-fault scenarios on three
@@ -100,8 +162,15 @@ This is a working prototype. The gaps that matter most:
   several steps, for example by accepting a change that strictly improves health.
 - **No retry with feedback.** A rolled-back fix ends the attempt; the brain never sees why
   it failed.
-- **Auto-approval in batch mode.** Non-interactive runs grant every approval. In production
-  that has to be a human or a second system.
+- **Auto-approval in batch mode** in the hand-rolled loop: non-interactive runs grant every
+  approval. The LangGraph loop fixes this with a real pause, but approval is still a bare
+  yes/no from whoever runs the command — no identity, no expiry.
+- **A resumed approval acts on the world as it is now.** The rollback snapshot was taken
+  before the pause; if the device changed while waiting, the graph does not notice. A
+  production loop should re-observe after resuming and drop stale approvals.
+- **A crash inside `apply` is not handled.** Checkpoints are per node, so a process dying
+  between applying the action and saving that it did would re-apply on recovery. The
+  actions here happen to be idempotent; that is luck, not design.
 - **Append-only, not tamper-evident, audit log**, and a **stateless policy** with no rate
   limits or per-device history.
 
@@ -115,17 +184,18 @@ Planned experiments:
    on and the failed attempt as context.
 
 ## Run
-Requires Python 3.10+. The core has no dependencies; `make install` adds the test and
-metrics extras into `.venv`.
+Requires Python 3.10+. The core has no dependencies; `make install` adds the test,
+metrics and LangGraph extras into `.venv`.
 
 ```
-make install        # venv + editable install with dev and metrics extras
+make install        # venv + editable install with all extras
 make test           # run the test suite
 make demo           # fleet demo: inject a fault, apply the fix, watch health restore
 make agent          # run the remediation loop over a faulted fleet (mock brain)
 
 make eval   BACKEND=ollama MODEL=qwen3:8b    # score a real model
 make export BACKEND=ollama MODEL=qwen3:8b    # record a run for the dashboard
+make eval   LOOP=graph                       # same eval, through the LangGraph loop
 make serve                                   # live /metrics on :8000
 make obs-up                                  # Prometheus + Grafana
 ```
@@ -138,5 +208,6 @@ python -m edgeops.agent
 python -m edgeops.eval.evaluate --backend ollama --model qwen3:8b
 python -m scripts.export_run --backend ollama --model qwen3:8b
 python -m scripts.serve_live
+python -m edgeops.graph_agent run        # then: pending / approve edge-04 / decline edge-04
 pytest
 ```
