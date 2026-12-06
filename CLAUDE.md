@@ -9,7 +9,8 @@ evaluation harness, not the agent.
 ## Status
 Built step by step. Steps 1–7 are complete: fleet simulator, guardrails, agent loop,
 evaluation harness, Ollama brain, replay dashboard, observability. The code was then
-restructured into the `edgeops` package with no behavior change.
+restructured into the `edgeops` package with no behavior change. Step 8 added a second
+implementation of the loop as a LangGraph graph, alongside the hand-rolled one.
 
 ## Layout
 - edgeops/ — the installable package (core is standard-library only).
@@ -38,10 +39,24 @@ restructured into the `edgeops` package with no behavior change.
   bounds imported from fleet.py (never hardcoded). Approval workflow for high-risk
   actions; append-only AuditLog.
 
-- edgeops/agent.py — the closed remediation loop. The ONLY module that translates named
-  actions into fleet's apply() schema and the ONLY caller of guardrails.evaluate.
+- edgeops/agent.py — the hand-rolled closed remediation loop. The ONLY module that
+  translates named actions into fleet's apply() schema, and (with graph_agent.py) one
+  of the two loops that gate actions through guardrails.evaluate.
   remediate() runs snapshot → decide → gate → apply → verify → rollback; sweep()
   runs it over every unhealthy device.
+
+- edgeops/graph_agent.py — the same loop as a LangGraph graph (optional `graph` extra).
+  Nodes: observe → decide → gate → approval → apply → verify → rollback → record, with
+  conditional edges on the proposal, the verdict, the approval and health. State is plain
+  serializable data; the device, brain and audit log are bound into the nodes by
+  build_graph(get_device, brain, audit, checkpointer). NEEDS_APPROVAL pauses in the
+  approval node via interrupt(); start()/resume() drive a thread and return a Run whose
+  `pending` is the approval request. remediate / remediate_with_decision / sweep mirror
+  agent.py's signatures and trace exactly, answering a pause with guardrails.approver,
+  so eval and the parity tests can run either loop. The __main__ CLI (run / pending /
+  approve / decline / diagram) demos a pause answered by a later process, with SQLite
+  checkpoints and a JSONL audit log under .edgeops/. Reuses agent.translate; agent.py's
+  logic is untouched by it.
 
 - edgeops/brains/ — brains behind the decide(view)->named-action interface.
   build_brain(backend, model) in __init__.py is the single place a brain is selected;
@@ -55,7 +70,8 @@ restructured into the `edgeops` package with no behavior change.
 
 - edgeops/eval/evaluate.py — scores any brain (decide(view) interface) on three INDEPENDENT
   dimensions: diagnosed (by action family, not exact value), in_bounds (non-DENY), and
-  resolved (healthy after the real agent.remediate loop). The scorer may read ground
+  resolved (healthy after the real remediate loop — `loop="handrolled"` for agent.py,
+  `loop="graph"` for graph_agent.py, the latter imported lazily). The scorer may read ground
   truth; the brain under test sees only device.view().
 
 - edgeops/brains/ollama.py — OllamaBrain: a real local LLM behind the decide(view)->named-action
@@ -111,6 +127,19 @@ restructured into the `edgeops` package with no behavior change.
 - decide() must never raise; malformed model output degrades to no_diagnosis.
 - remediate_with_decision is the single gate→apply→verify→rollback path; the policy gate
   runs on every decision, brain-supplied or eval-supplied.
+- There are two loops and they must agree: tests/test_graph_agent.py holds graph_agent
+  to the same trace, audit records and device state as agent.py on every outcome. A
+  change to one loop's behavior must be made in both, or the parity test fails.
+- agent.py and graph_agent.py are the only callers of guardrails.evaluate; in the graph
+  the only path into the apply node runs through the gate node. Action translation
+  still lives only in agent.translate.
+- Graph state is plain serializable data. Never put a Device, a brain or the AuditLog in
+  state.
+- A node that calls interrupt() re-runs from its top on resume, so nothing with a side
+  effect (audit record, metric, world change) may come before the interrupt() call.
+- One thread per remediation; never start a second run on an existing thread id.
+- langgraph is optional and imported only by graph_agent.py; other modules import
+  graph_agent lazily. Its tests skip when the library is absent.
 - prometheus_client is optional; metrics calls are guarded so the core and existing tests
   stay dependency-free. Metric instrumentation lives only in metrics.py.
 - The live loop uses the mock brain by default; the real model is not run on the 2s cadence.
@@ -123,7 +152,7 @@ restructured into the `edgeops` package with no behavior change.
 
 ## Conventions
 - Python 3.10+, standard library only for the core. Optional extras are declared in
-  pyproject.toml (metrics, dev) and imported guarded or lazily.
+  pyproject.toml (metrics, graph, dev) and imported guarded or lazily.
 - Small, single-responsibility modules; clear names; pure functions for policy checks.
 - After each step, the code must run, and we commit before moving on.
 - Every module ships with pytest tests under tests/ that prove its contract/invariants.

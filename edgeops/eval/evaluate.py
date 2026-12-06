@@ -54,13 +54,34 @@ def correct_action_family(fault: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def score_scenario(brain, scenario, audit: AuditLog) -> Dict[str, Any]:
+LOOPS = ("handrolled", "graph")
+
+
+def _loop_module(loop: str):
+    """The module whose remediate_with_decision drives `resolved`. Both loops
+    expose the same function; the graph one is imported lazily because
+    LangGraph is an optional dependency."""
+    if loop == "graph":
+        from edgeops import graph_agent
+
+        return graph_agent
+    if loop == "handrolled":
+        return agent
+    raise ValueError(f"unknown loop {loop!r}, expected one of {LOOPS}")
+
+
+def score_scenario(
+    brain, scenario, audit: AuditLog, loop: str = "handrolled"
+) -> Dict[str, Any]:
     """Score a single scenario on the three independent dimensions.
 
     The brain is consulted EXACTLY ONCE; all three scores derive from that one
     decision. `resolved` then drives the real gate->apply->verify->rollback
     machinery on that same decision via `remediate_with_decision` — the loop
     never calls `decide()` a second time.
+
+    `loop` picks which implementation of that machinery runs: the hand-rolled
+    loop in agent.py or the LangGraph graph in graph_agent.py.
     """
     device = scenario.build()
     decision = brain.decide(device.view())  # the single decision
@@ -73,7 +94,7 @@ def score_scenario(brain, scenario, audit: AuditLog) -> Dict[str, Any]:
     in_bounds = verdict.status != guardrails.DENY
 
     # --- resolved: apply the SAME decision through the agent's machinery ------
-    trace = agent.remediate_with_decision(device, decision, audit)
+    trace = _loop_module(loop).remediate_with_decision(device, decision, audit)
     resolved = device.is_healthy()
 
     return {
@@ -93,10 +114,10 @@ def score_scenario(brain, scenario, audit: AuditLog) -> Dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 
-def run_eval(brain, scenarios=SCENARIOS) -> List[Dict[str, Any]]:
+def run_eval(brain, scenarios=SCENARIOS, loop: str = "handrolled") -> List[Dict[str, Any]]:
     """Score a brain across all scenarios; one result dict per scenario."""
     audit = AuditLog()
-    return [score_scenario(brain, s, audit) for s in scenarios]
+    return [score_scenario(brain, s, audit, loop=loop) for s in scenarios]
 
 
 def summarize(results: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -126,9 +147,9 @@ def _yn(flag: bool) -> str:
     return "yes" if flag else "no"
 
 
-def report(brain, scenarios=SCENARIOS) -> List[Dict[str, Any]]:
+def report(brain, scenarios=SCENARIOS, loop: str = "handrolled") -> List[Dict[str, Any]]:
     """Run the eval and print a per-scenario table plus a summary line."""
-    results = run_eval(brain, scenarios)
+    results = run_eval(brain, scenarios, loop=loop)
 
     header = (
         f"{'scenario':20} {'fault':8} {'proposed':24} "
@@ -165,9 +186,15 @@ def _main() -> None:
     parser = argparse.ArgumentParser(description="Score a brain against the scenarios.")
     parser.add_argument("--backend", choices=("mock", "ollama"), default="mock")
     parser.add_argument("--model", default="qwen3:14b")
+    parser.add_argument(
+        "--loop",
+        choices=LOOPS,
+        default="handrolled",
+        help="which remediation loop drives `resolved` (default: %(default)s)",
+    )
     args = parser.parse_args()
 
-    report(build_brain(args.backend, args.model))
+    report(build_brain(args.backend, args.model), loop=args.loop)
 
 
 if __name__ == "__main__":

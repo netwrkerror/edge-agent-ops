@@ -1,9 +1,10 @@
-"""agent.py — the closed remediation loop.
+"""agent.py — the closed remediation loop, hand-rolled.
 
-This is the ONLY module that (a) translates named actions into fleet's `apply()`
-schema and (b) calls `guardrails.evaluate`. Every action passes through the
-policy before it can touch the world; translation to the world schema happens
-only after a decision permits it.
+This is the ONLY module that translates named actions into fleet's `apply()`
+schema, and one of the two loops that gate actions through
+`guardrails.evaluate` (graph_agent.py is the same loop as a LangGraph graph).
+Every action passes through the policy before it can touch the world;
+translation to the world schema happens only after a decision permits it.
 
 A "brain" is anything with:
     decide(view: dict) -> dict

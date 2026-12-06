@@ -5,6 +5,9 @@ PROMPTS.md
 # Recorded runs are build artifacts; the dashboard inlines one for the web
 run*.json
 
+# graph_agent demo state: SQLite checkpoints + audit log
+.edgeops/
+
 # Python environment, bytecode, build output
 .venv/
 __pycache__/
